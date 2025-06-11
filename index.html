@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Warrior of the Moon</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="1200" height="800"></canvas>
+        
+        <!-- UI Overlay -->
+        <div id="ui">
+            <div id="healthBar">
+                <div id="healthFill"></div>
+                <span id="healthText">100/100</span>
+            </div>
+            
+            <div id="staminaBar">
+                <div id="staminaFill"></div>
+                <span id="staminaText">100/100</span>
+            </div>
+            
+            <div id="transformationPanel">
+                <h3>Transformations</h3>
+                <div id="formButtons">
+                    <button class="form-btn active" data-form="human">Human</button>
+                    <button class="form-btn locked" data-form="wolf">Wolf</button>
+                    <button class="form-btn locked" data-form="bat">Bat</button>
+                    <button class="form-btn locked" data-form="owl">Owl</button>
+                    <button class="form-btn locked" data-form="cat">Cat</button>
+                </div>
+            </div>
+            
+            <div id="moralityMeter">
+                <div id="moralityLabel">Lunar Essence</div>
+                <div id="moralityBar">
+                    <div id="moralityFill"></div>
+                </div>
+                <div id="moralityText">Neutral</div>
+            </div>
+            
+            <div id="instructions">
+                <p><strong>Controls:</strong></p>
+                <p>WASD - Move</p>
+                <p>Space - Attack/Ability</p>
+                <p>Shift - Sprint</p>
+                <p>Numbers 1-5 - Transform</p>
+                <p>E - Interact</p>
+            </div>
+        </div>
+        
+        <!-- Credits -->
+        <div id="credits">
+            Credit: NobleHoundoom
+        </div>
+        
+        <!-- Game Messages -->
+        <div id="messages"></div>
+    </div>
+    
+    <script type="module" src="game.js"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+

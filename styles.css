@@ -1,0 +1,230 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Arial', sans-serif;
+    background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 50%, #16213e 100%);
+    color: #e0e6ed;
+    overflow: hidden;
+    height: 100vh;
+}
+
+#gameContainer {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+#gameCanvas {
+    border: 2px solid #4a5568;
+    border-radius: 8px;
+    background: #000;
+    box-shadow: 0 0 20px rgba(138, 170, 255, 0.3);
+}
+
+#ui {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+/* Health and Stamina Bars */
+#healthBar, #staminaBar {
+    width: 200px;
+    height: 20px;
+    background: rgba(0, 0, 0, 0.7);
+    border: 2px solid #4a5568;
+    border-radius: 10px;
+    position: relative;
+    overflow: hidden;
+}
+
+#healthFill {
+    height: 100%;
+    background: linear-gradient(90deg, #e53e3e, #fc8181);
+    transition: width 0.3s ease;
+    width: 100%;
+}
+
+#staminaFill {
+    height: 100%;
+    background: linear-gradient(90deg, #38a169, #68d391);
+    transition: width 0.3s ease;
+    width: 100%;
+}
+
+#healthText, #staminaText {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 12px;
+    font-weight: bold;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* Transformation Panel */
+#transformationPanel {
+    background: rgba(0, 0, 0, 0.8);
+    padding: 15px;
+    border-radius: 8px;
+    border: 2px solid #4a5568;
+    min-width: 220px;
+}
+
+#transformationPanel h3 {
+    color: #8aaaff;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+#formButtons {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.form-btn {
+    padding: 8px 12px;
+    border: 2px solid #4a5568;
+    background: rgba(26, 32, 44, 0.8);
+    color: #e0e6ed;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-size: 14px;
+}
+
+.form-btn:hover:not(.locked) {
+    background: rgba(56, 72, 100, 0.8);
+    border-color: #8aaaff;
+}
+
+.form-btn.active {
+    background: linear-gradient(45deg, #4c51bf, #667eea);
+    border-color: #8aaaff;
+    box-shadow: 0 0 10px rgba(138, 170, 255, 0.4);
+}
+
+.form-btn.locked {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: rgba(20, 20, 20, 0.8);
+}
+
+/* Morality Meter */
+#moralityMeter {
+    background: rgba(0, 0, 0, 0.8);
+    padding: 15px;
+    border-radius: 8px;
+    border: 2px solid #4a5568;
+    width: 220px;
+}
+
+#moralityLabel {
+    color: #8aaaff;
+    font-weight: bold;
+    margin-bottom: 8px;
+    text-align: center;
+}
+
+#moralityBar {
+    width: 100%;
+    height: 15px;
+    background: rgba(0, 0, 0, 0.7);
+    border: 1px solid #4a5568;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 5px;
+}
+
+#moralityFill {
+    height: 100%;
+    background: linear-gradient(90deg, #e53e3e, #ffd700, #38a169);
+    transition: width 0.5s ease;
+    width: 50%;
+}
+
+#moralityText {
+    text-align: center;
+    font-size: 12px;
+    color: #cbd5e0;
+}
+
+/* Instructions */
+#instructions {
+    background: rgba(0, 0, 0, 0.8);
+    padding: 15px;
+    border-radius: 8px;
+    border: 2px solid #4a5568;
+    font-size: 12px;
+    line-height: 1.4;
+    max-width: 220px;
+}
+
+#instructions p {
+    margin-bottom: 5px;
+}
+
+#instructions strong {
+    color: #8aaaff;
+}
+
+/* Credits */
+#credits {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    font-size: 12px;
+    color: #8aaaff;
+    background: rgba(0, 0, 0, 0.7);
+    padding: 5px 10px;
+    border-radius: 5px;
+    border: 1px solid #4a5568;
+}
+
+/* Messages */
+#messages {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0, 0, 0, 0.9);
+    color: #8aaaff;
+    padding: 20px;
+    border-radius: 10px;
+    border: 2px solid #4a5568;
+    text-align: center;
+    font-size: 18px;
+    display: none;
+    z-index: 100;
+    box-shadow: 0 0 20px rgba(138, 170, 255, 0.3);
+}
+
+@media (max-width: 768px) {
+    #gameCanvas {
+        width: 100vw;
+        height: 60vh;
+    }
+    
+    #ui {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    
+    #transformationPanel, #moralityMeter, #instructions {
+        min-width: 180px;
+    }
+}
+
