@@ -95,6 +95,15 @@ class Game {
             this.controls.lock();
         });
         
+        // Pointer lock change events
+        this.controls.addEventListener('lock', () => {
+            console.log('Pointer locked');
+        });
+        
+        this.controls.addEventListener('unlock', () => {
+            console.log('Pointer unlocked');
+        });
+        
         // Keyboard events
         document.addEventListener('keydown', (e) => {
             this.keys[e.key.toLowerCase()] = true;
@@ -220,45 +229,76 @@ class Game {
     
     updateMovement(deltaTime) {
         const dt = deltaTime / 1000;
-        const speed = this.player.getFormStats().speed * 0.01;
+        const speed = this.player.getFormStats().speed;
         
-        this.direction.z = Number(this.keys['w']) - Number(this.keys['s']);
-        this.direction.x = Number(this.keys['d']) - Number(this.keys['a']);
-        this.direction.normalize();
+        // Calculate movement direction based on camera orientation
+        const direction = new THREE.Vector3();
+        
+        // Get camera forward and right vectors
+        const cameraDirection = new THREE.Vector3();
+        this.camera.getWorldDirection(cameraDirection);
+        
+        const right = new THREE.Vector3();
+        right.crossVectors(cameraDirection, this.camera.up).normalize();
+        
+        const forward = new THREE.Vector3();
+        forward.copy(cameraDirection);
+        forward.y = 0; // Remove Y component for ground-based movement
+        forward.normalize();
+        
+        // Calculate input direction
+        let inputVector = new THREE.Vector3();
+        if (this.keys['w']) inputVector.add(forward);
+        if (this.keys['s']) inputVector.sub(forward);
+        if (this.keys['d']) inputVector.add(right);
+        if (this.keys['a']) inputVector.sub(right);
         
         // Mobile controls
         if (this.mobileMove) {
-            this.direction.z = -this.mobileMove.forward;
-            this.direction.x = this.mobileMove.right;
+            const mobileForward = forward.clone().multiplyScalar(-this.mobileMove.forward);
+            const mobileRight = right.clone().multiplyScalar(this.mobileMove.right);
+            inputVector.add(mobileForward).add(mobileRight);
+        }
+        
+        // Normalize input vector
+        if (inputVector.length() > 1) {
+            inputVector.normalize();
         }
         
         // Apply movement
         if (this.controls.isLocked) {
-            this.velocity.x -= this.velocity.x * 10.0 * dt;
-            this.velocity.z -= this.velocity.z * 10.0 * dt;
+            // Apply friction
+            this.velocity.x *= Math.pow(0.1, dt);
+            this.velocity.z *= Math.pow(0.1, dt);
             
-            if (this.direction.z !== 0) this.velocity.z -= this.direction.z * speed * dt;
-            if (this.direction.x !== 0) this.velocity.x -= this.direction.x * speed * dt;
+            // Add input-based velocity
+            this.velocity.x += inputVector.x * speed * dt;
+            this.velocity.z += inputVector.z * speed * dt;
             
             // Apply gravity
             this.velocity.y -= 9.8 * dt;
             
-            // Apply movement
-            this.controls.moveRight(-this.velocity.x * dt);
-            this.controls.moveForward(-this.velocity.z * dt);
+            // Move the controls object
+            const controlsObject = this.controls.getObject();
+            controlsObject.position.x += this.velocity.x * dt;
+            controlsObject.position.z += this.velocity.z * dt;
+            controlsObject.position.y += this.velocity.y * dt;
             
             // Simple ground collision
-            if (this.controls.getObject().position.y < 2) {
+            if (controlsObject.position.y < 2) {
                 this.velocity.y = 0;
-                this.controls.getObject().position.y = 2;
+                controlsObject.position.y = 2;
                 
                 // Jump
-                if (this.keys[' '] && this.velocity.y === 0) {
-                    this.velocity.y = this.player.getFormStats().jumpPower * 0.01;
+                if (this.keys[' '] && Math.abs(this.velocity.y) < 0.1) {
+                    this.velocity.y = this.player.getFormStats().jumpPower;
                 }
             }
             
-            this.controls.getObject().position.y += this.velocity.y * dt;
+            // Clamp vertical rotation to prevent over-rotation
+            const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
+            euler.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, euler.x));
+            this.camera.quaternion.setFromEuler(euler);
         }
     }
     
@@ -482,11 +522,11 @@ class Player {
     
     getFormStats() {
         const forms = {
-            human: { speed: 20, jumpPower: 5 },
-            wolf: { speed: 30, jumpPower: 4 },
-            bat: { speed: 15, jumpPower: 8 },
-            owl: { speed: 18, jumpPower: 6 },
-            cat: { speed: 25, jumpPower: 7 }
+            human: { speed: 8, jumpPower: 6 },
+            wolf: { speed: 12, jumpPower: 5 },
+            bat: { speed: 6, jumpPower: 10 },
+            owl: { speed: 7, jumpPower: 8 },
+            cat: { speed: 10, jumpPower: 9 }
         };
         return forms[this.currentForm] || forms.human;
     }
