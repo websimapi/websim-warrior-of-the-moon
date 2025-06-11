@@ -1,33 +1,100 @@
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import nipplejs from 'nipplejs';
+
 class Game {
     constructor() {
-        this.canvas = document.getElementById('gameCanvas');
-        this.ctx = this.canvas.getContext('2d');
-        this.width = this.canvas.width;
-        this.height = this.canvas.height;
+        this.container = document.getElementById('gameContainer');
         
+        // Three.js setup
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        this.renderer = new THREE.WebGLRenderer({ antialias: true });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setClearColor(0x0f0f23);
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.container.appendChild(this.renderer.domElement);
+        
+        // Controls
+        this.controls = new PointerLockControls(this.camera, this.renderer.domElement);
+        this.scene.add(this.controls.getObject());
+        
+        // Movement
         this.keys = {};
+        this.velocity = new THREE.Vector3();
+        this.direction = new THREE.Vector3();
         this.lastTime = 0;
         
         // Game state
-        this.morality = 0; // -100 to 100, affects available transformations
+        this.morality = 0;
         this.unlockedForms = ['human'];
         
         // Initialize player
-        this.player = new Player(this.width / 2, this.height - 100);
+        this.player = new Player(this.scene, this.camera);
         
         // Initialize world
-        this.world = new World(this);
+        this.world = new World(this.scene);
         this.enemies = [];
         this.particles = [];
         
+        // Mobile controls
+        this.setupMobileControls();
+        
         this.setupEventListeners();
+        this.setupLighting();
         this.updateUI();
         this.gameLoop();
         
-        this.showMessage("Welcome, Warrior of the Moon. Your journey begins...", 3000);
+        this.showMessage("Welcome, Warrior of the Moon. Click to start your 3D journey...", 3000);
+        
+        // Add crosshair
+        const crosshair = document.createElement('div');
+        crosshair.id = 'crosshair';
+        this.container.appendChild(crosshair);
+    }
+    
+    setupMobileControls() {
+        if ('ontouchstart' in window) {
+            // Create mobile controls container
+            const mobileControls = document.createElement('div');
+            mobileControls.style.cssText = `
+                position: absolute;
+                bottom: 20px;
+                left: 20px;
+                width: 120px;
+                height: 120px;
+                z-index: 100;
+            `;
+            this.container.appendChild(mobileControls);
+            
+            // Movement joystick
+            this.joystick = nipplejs.create({
+                zone: mobileControls,
+                mode: 'static',
+                position: { left: '50%', top: '50%' },
+                color: 'rgba(138, 170, 255, 0.8)',
+                size: 120
+            });
+            
+            this.joystick.on('move', (evt, data) => {
+                const forward = Math.cos(data.angle.radian) * data.distance / 60;
+                const right = Math.sin(data.angle.radian) * data.distance / 60;
+                this.mobileMove = { forward, right };
+            });
+            
+            this.joystick.on('end', () => {
+                this.mobileMove = { forward: 0, right: 0 };
+            });
+        }
     }
     
     setupEventListeners() {
+        // Click to start pointer lock
+        this.renderer.domElement.addEventListener('click', () => {
+            this.controls.lock();
+        });
+        
         // Keyboard events
         document.addEventListener('keydown', (e) => {
             this.keys[e.key.toLowerCase()] = true;
@@ -53,6 +120,69 @@ class Game {
                 this.player.tryTransform(form);
             });
         });
+        
+        // Window resize
+        window.addEventListener('resize', () => {
+            this.camera.aspect = window.innerWidth / window.innerHeight;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    }
+    
+    setupLighting() {
+        // Ambient light for overall scene illumination
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.3);
+        this.scene.add(ambientLight);
+        
+        // Moon light (directional light)
+        const moonLight = new THREE.DirectionalLight(0x8aaaff, 0.8);
+        moonLight.position.set(50, 100, 50);
+        moonLight.castShadow = true;
+        moonLight.shadow.mapSize.width = 2048;
+        moonLight.shadow.mapSize.height = 2048;
+        moonLight.shadow.camera.near = 0.5;
+        moonLight.shadow.camera.far = 500;
+        moonLight.shadow.camera.left = -100;
+        moonLight.shadow.camera.right = 100;
+        moonLight.shadow.camera.top = 100;
+        moonLight.shadow.camera.bottom = -100;
+        this.scene.add(moonLight);
+        
+        // Add moon sphere
+        const moonGeometry = new THREE.SphereGeometry(8, 32, 32);
+        const moonMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0xf7fafc,
+            emissive: 0x444444
+        });
+        const moon = new THREE.Mesh(moonGeometry, moonMaterial);
+        moon.position.set(50, 80, 50);
+        this.scene.add(moon);
+        
+        // Stars
+        this.createStars();
+    }
+    
+    createStars() {
+        const starGeometry = new THREE.BufferGeometry();
+        const starCount = 1000;
+        const positions = new Float32Array(starCount * 3);
+        
+        for (let i = 0; i < starCount; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 400;
+            positions[i * 3 + 1] = Math.random() * 200 + 50;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 400;
+        }
+        
+        starGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const starMaterial = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 0.5,
+            transparent: true,
+            opacity: 0.8
+        });
+        
+        const stars = new THREE.Points(starGeometry, starMaterial);
+        this.scene.add(stars);
     }
     
     gameLoop(currentTime = 0) {
@@ -66,6 +196,9 @@ class Game {
     }
     
     update(deltaTime) {
+        // Update movement
+        this.updateMovement(deltaTime);
+        
         // Update player
         this.player.update(deltaTime, this.keys, this);
         
@@ -85,71 +218,52 @@ class Game {
         this.updateUI();
     }
     
-    render() {
-        // Clear canvas with night sky gradient
-        const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-        gradient.addColorStop(0, '#0f0f23');
-        gradient.addColorStop(0.7, '#1a1a2e');
-        gradient.addColorStop(1, '#16213e');
-        this.ctx.fillStyle = gradient;
-        this.ctx.fillRect(0, 0, this.width, this.height);
+    updateMovement(deltaTime) {
+        const dt = deltaTime / 1000;
+        const speed = this.player.getFormStats().speed * 0.01;
         
-        // Draw stars
-        this.drawStars();
+        this.direction.z = Number(this.keys['w']) - Number(this.keys['s']);
+        this.direction.x = Number(this.keys['d']) - Number(this.keys['a']);
+        this.direction.normalize();
         
-        // Draw moon
-        this.drawMoon();
-        
-        // Draw world
-        this.world.render(this.ctx);
-        
-        // Draw enemies
-        this.enemies.forEach(enemy => enemy.render(this.ctx));
-        
-        // Draw particles
-        this.particles.forEach(particle => particle.render(this.ctx));
-        
-        // Draw player
-        this.player.render(this.ctx);
-    }
-    
-    drawStars() {
-        this.ctx.fillStyle = '#ffffff';
-        for (let i = 0; i < 100; i++) {
-            const x = (i * 37) % this.width;
-            const y = (i * 71) % (this.height * 0.6);
-            const size = Math.sin(Date.now() * 0.001 + i) * 0.5 + 1;
-            this.ctx.globalAlpha = 0.3 + Math.sin(Date.now() * 0.002 + i) * 0.3;
-            this.ctx.fillRect(x, y, size, size);
+        // Mobile controls
+        if (this.mobileMove) {
+            this.direction.z = -this.mobileMove.forward;
+            this.direction.x = this.mobileMove.right;
         }
-        this.ctx.globalAlpha = 1;
+        
+        // Apply movement
+        if (this.controls.isLocked) {
+            this.velocity.x -= this.velocity.x * 10.0 * dt;
+            this.velocity.z -= this.velocity.z * 10.0 * dt;
+            
+            if (this.direction.z !== 0) this.velocity.z -= this.direction.z * speed * dt;
+            if (this.direction.x !== 0) this.velocity.x -= this.direction.x * speed * dt;
+            
+            // Apply gravity
+            this.velocity.y -= 9.8 * dt;
+            
+            // Apply movement
+            this.controls.moveRight(-this.velocity.x * dt);
+            this.controls.moveForward(-this.velocity.z * dt);
+            
+            // Simple ground collision
+            if (this.controls.getObject().position.y < 2) {
+                this.velocity.y = 0;
+                this.controls.getObject().position.y = 2;
+                
+                // Jump
+                if (this.keys[' '] && this.velocity.y === 0) {
+                    this.velocity.y = this.player.getFormStats().jumpPower * 0.01;
+                }
+            }
+            
+            this.controls.getObject().position.y += this.velocity.y * dt;
+        }
     }
     
-    drawMoon() {
-        const moonX = this.width - 150;
-        const moonY = 80;
-        const moonRadius = 40;
-        
-        // Moon glow
-        const moonGlow = this.ctx.createRadialGradient(moonX, moonY, 0, moonX, moonY, moonRadius * 2);
-        moonGlow.addColorStop(0, 'rgba(138, 170, 255, 0.3)');
-        moonGlow.addColorStop(1, 'rgba(138, 170, 255, 0)');
-        this.ctx.fillStyle = moonGlow;
-        this.ctx.fillRect(moonX - moonRadius * 2, moonY - moonRadius * 2, moonRadius * 4, moonRadius * 4);
-        
-        // Moon body
-        this.ctx.fillStyle = '#f7fafc';
-        this.ctx.beginPath();
-        this.ctx.arc(moonX, moonY, moonRadius, 0, Math.PI * 2);
-        this.ctx.fill();
-        
-        // Moon craters
-        this.ctx.fillStyle = '#e2e8f0';
-        this.ctx.beginPath();
-        this.ctx.arc(moonX - 10, moonY - 8, 5, 0, Math.PI * 2);
-        this.ctx.arc(moonX + 8, moonY + 5, 3, 0, Math.PI * 2);
-        this.ctx.arc(moonX - 5, moonY + 10, 4, 0, Math.PI * 2);
-        this.ctx.fill();
+    render() {
+        this.renderer.render(this.scene, this.camera);
     }
     
     addMorality(amount) {
@@ -218,20 +332,16 @@ class Game {
         }, duration);
     }
     
-    addParticle(x, y, color, velocity) {
-        this.particles.push(new Particle(x, y, color, velocity));
+    addParticle(x, y, z, color, velocity) {
+        this.particles.push(new Particle(this.scene, x, y, z, color, velocity));
     }
 }
 
 class Player {
-    constructor(x, y) {
-        this.x = x;
-        this.y = y;
-        this.width = 30;
-        this.height = 40;
-        this.vx = 0;
-        this.vy = 0;
-        this.onGround = false;
+    constructor(scene, camera) {
+        this.scene = scene;
+        this.camera = camera;
+        this.mesh = null;
         
         // Stats
         this.maxHealth = 100;
@@ -243,81 +353,79 @@ class Player {
         this.currentForm = 'human';
         this.transformCooldown = 0;
         
-        // Animation
-        this.animationFrame = 0;
-        this.animationSpeed = 0.1;
-        this.facing = 1; // 1 for right, -1 for left
+        // Create initial mesh
+        this.createMesh();
+    }
+    
+    createMesh() {
+        // Remove existing mesh
+        if (this.mesh) {
+            this.scene.remove(this.mesh);
+        }
+        
+        // Create new mesh based on current form
+        const geometry = this.getFormGeometry();
+        const material = this.getFormMaterial();
+        this.mesh = new THREE.Mesh(geometry, material);
+        this.mesh.castShadow = true;
+        this.mesh.receiveShadow = true;
+        
+        // Position relative to camera
+        this.mesh.position.set(0, -1, -3);
+        this.camera.add(this.mesh);
+    }
+    
+    getFormGeometry() {
+        switch (this.currentForm) {
+            case 'human':
+                return new THREE.BoxGeometry(0.6, 1.8, 0.3);
+            case 'wolf':
+                return new THREE.BoxGeometry(1.2, 0.8, 0.4);
+            case 'bat':
+                return new THREE.BoxGeometry(0.4, 0.3, 0.8);
+            case 'owl':
+                return new THREE.SphereGeometry(0.4, 16, 16);
+            case 'cat':
+                return new THREE.BoxGeometry(0.8, 0.6, 0.3);
+            default:
+                return new THREE.BoxGeometry(0.6, 1.8, 0.3);
+        }
+    }
+    
+    getFormMaterial() {
+        const colors = {
+            human: 0x4a5568,
+            wolf: 0x2d3748,
+            bat: 0x1a1a1a,
+            owl: 0x8b4513,
+            cat: 0x9f7aea
+        };
+        
+        return new THREE.MeshLambertMaterial({ 
+            color: colors[this.currentForm] || colors.human 
+        });
     }
     
     update(deltaTime, keys, game) {
-        this.updateMovement(keys, deltaTime);
-        this.updatePhysics(deltaTime);
         this.updateAbilities(keys, game);
         this.updateStats(deltaTime);
-        this.updateAnimation(deltaTime);
         
         // Transform cooldown
         if (this.transformCooldown > 0) {
             this.transformCooldown -= deltaTime;
         }
-    }
-    
-    updateMovement(keys, deltaTime) {
-        const formStats = this.getFormStats();
-        let speed = formStats.speed;
         
-        // Sprint
-        if (keys['shift'] && this.stamina > 0) {
-            speed *= 1.5;
-            this.stamina -= 30 * (deltaTime / 1000);
-        }
-        
-        // Horizontal movement
-        if (keys['a']) {
-            this.vx = -speed;
-            this.facing = -1;
-        } else if (keys['d']) {
-            this.vx = speed;
-            this.facing = 1;
-        } else {
-            this.vx *= 0.8; // Friction
-        }
-        
-        // Jumping
-        if (keys['w'] && this.onGround) {
-            this.vy = -formStats.jumpPower;
-            this.onGround = false;
-        }
-        
-        // Special abilities
-        if (keys['s']) {
-            this.crouch();
-        }
-    }
-    
-    updatePhysics(deltaTime) {
-        const dt = deltaTime / 1000;
-        
-        // Apply gravity
-        this.vy += 800 * dt;
-        
-        // Update position
-        this.x += this.vx * dt;
-        this.y += this.vy * dt;
-        
-        // Boundary constraints
-        this.x = Math.max(0, Math.min(1200 - this.width, this.x));
-        
-        // Ground collision
-        if (this.y > 800 - this.height - 50) {
-            this.y = 800 - this.height - 50;
-            this.vy = 0;
-            this.onGround = true;
+        // Add transformation glow effect
+        if (this.transformCooldown > 0 && this.mesh) {
+            const glowIntensity = this.transformCooldown / 2000;
+            this.mesh.material.emissive = new THREE.Color(0x8aaaff).multiplyScalar(0.3 * glowIntensity);
+        } else if (this.mesh) {
+            this.mesh.material.emissive = new THREE.Color(0x000000);
         }
     }
     
     updateAbilities(keys, game) {
-        if (keys[' ']) { // Space bar
+        if (keys[' '] && this.stamina >= 20) { // Space bar
             this.useAbility(game);
         }
     }
@@ -338,31 +446,33 @@ class Player {
         this.health = Math.min(this.maxHealth, this.health);
     }
     
-    updateAnimation(deltaTime) {
-        this.animationFrame += this.animationSpeed * (deltaTime / 16);
-    }
-    
     tryTransform(form) {
         if (this.transformCooldown > 0) return false;
         
-        // Check if form is unlocked (this would be checked in game)
+        // Check if form is unlocked
         const game = window.gameInstance;
         if (!game.unlockedForms.includes(form)) return false;
         
         this.currentForm = form;
-        this.transformCooldown = 2000; // 2 second cooldown
+        this.transformCooldown = 2000;
+        
+        // Recreate mesh
+        this.createMesh();
         
         // Add transformation particles
+        const position = game.controls.getObject().position;
         for (let i = 0; i < 20; i++) {
             const angle = (Math.PI * 2 * i) / 20;
-            const speed = 100;
+            const radius = 2;
             game.addParticle(
-                this.x + this.width / 2,
-                this.y + this.height / 2,
-                '#8aaaff',
+                position.x + Math.cos(angle) * radius,
+                position.y,
+                position.z + Math.sin(angle) * radius,
+                0x8aaaff,
                 {
-                    x: Math.cos(angle) * speed,
-                    y: Math.sin(angle) * speed
+                    x: Math.cos(angle) * 5,
+                    y: Math.random() * 5,
+                    z: Math.sin(angle) * 5
                 }
             );
         }
@@ -372,11 +482,11 @@ class Player {
     
     getFormStats() {
         const forms = {
-            human: { speed: 200, jumpPower: 400, size: 1 },
-            wolf: { speed: 300, jumpPower: 350, size: 0.8 },
-            bat: { speed: 150, jumpPower: 500, size: 0.6 },
-            owl: { speed: 180, jumpPower: 450, size: 0.7 },
-            cat: { speed: 250, jumpPower: 500, size: 0.7 }
+            human: { speed: 20, jumpPower: 5 },
+            wolf: { speed: 30, jumpPower: 4 },
+            bat: { speed: 15, jumpPower: 8 },
+            owl: { speed: 18, jumpPower: 6 },
+            cat: { speed: 25, jumpPower: 7 }
         };
         return forms[this.currentForm] || forms.human;
     }
@@ -385,57 +495,61 @@ class Player {
         if (this.stamina < 20) return;
         
         this.stamina -= 20;
+        const position = game.controls.getObject().position;
         
         switch (this.currentForm) {
             case 'wolf':
-                this.wolfHowl(game);
+                this.wolfHowl(game, position);
                 break;
             case 'bat':
-                this.batEcholocation(game);
+                this.batEcholocation(game, position);
                 break;
             case 'owl':
-                this.owlSight(game);
+                this.owlSight(game, position);
                 break;
             case 'cat':
-                this.catPounce(game);
+                this.catPounce(game, position);
                 break;
             default:
-                this.humanAttack(game);
+                this.humanAttack(game, position);
         }
     }
     
-    wolfHowl(game) {
-        // Create howl effect
+    wolfHowl(game, position) {
         for (let i = 0; i < 30; i++) {
             const angle = Math.random() * Math.PI * 2;
-            const speed = 50 + Math.random() * 100;
+            const elevation = Math.random() * Math.PI - Math.PI/2;
+            const speed = 5 + Math.random() * 10;
             game.addParticle(
-                this.x + this.width / 2,
-                this.y + this.height / 2,
-                '#ff6b6b',
+                position.x,
+                position.y,
+                position.z,
+                0xff6b6b,
                 {
-                    x: Math.cos(angle) * speed,
-                    y: Math.sin(angle) * speed
+                    x: Math.cos(angle) * Math.cos(elevation) * speed,
+                    y: Math.sin(elevation) * speed,
+                    z: Math.sin(angle) * Math.cos(elevation) * speed
                 }
             );
         }
         game.addMorality(-5);
     }
     
-    batEcholocation(game) {
-        // Echolocation waves
+    batEcholocation(game, position) {
         for (let i = 0; i < 3; i++) {
             setTimeout(() => {
                 for (let j = 0; j < 15; j++) {
                     const angle = (Math.PI * 2 * j) / 15;
-                    const speed = 200;
+                    const speed = 10;
                     game.addParticle(
-                        this.x + this.width / 2,
-                        this.y + this.height / 2,
-                        '#4ecdc4',
+                        position.x,
+                        position.y,
+                        position.z,
+                        0x4ecdc4,
                         {
                             x: Math.cos(angle) * speed,
-                            y: Math.sin(angle) * speed
+                            y: 0,
+                            z: Math.sin(angle) * speed
                         }
                     );
                 }
@@ -444,357 +558,199 @@ class Player {
         game.addMorality(-2);
     }
     
-    owlSight(game) {
-        // Wise sight effect
+    owlSight(game, position) {
         for (let i = 0; i < 20; i++) {
             const angle = Math.random() * Math.PI * 2;
-            const speed = 80;
+            const elevation = Math.random() * Math.PI - Math.PI/2;
+            const speed = 8;
             game.addParticle(
-                this.x + this.width / 2,
-                this.y + this.height / 2,
-                '#ffd700',
+                position.x,
+                position.y,
+                position.z,
+                0xffd700,
                 {
-                    x: Math.cos(angle) * speed,
-                    y: Math.sin(angle) * speed
+                    x: Math.cos(angle) * Math.cos(elevation) * speed,
+                    y: Math.sin(elevation) * speed,
+                    z: Math.sin(angle) * Math.cos(elevation) * speed
                 }
             );
         }
         game.addMorality(3);
     }
     
-    catPounce(game) {
-        // Quick pounce forward
-        this.vx += this.facing * 300;
+    catPounce(game, position) {
+        // Quick forward dash
+        const forward = new THREE.Vector3(0, 0, -1);
+        forward.applyQuaternion(game.camera.quaternion);
+        game.velocity.add(forward.multiplyScalar(10));
         
-        // Graceful particles
         for (let i = 0; i < 15; i++) {
             game.addParticle(
-                this.x + this.width / 2,
-                this.y + this.height / 2,
-                '#9f7aea',
+                position.x,
+                position.y,
+                position.z,
+                0x9f7aea,
                 {
-                    x: (Math.random() - 0.5) * 100,
-                    y: (Math.random() - 0.5) * 100
+                    x: (Math.random() - 0.5) * 5,
+                    y: (Math.random() - 0.5) * 5,
+                    z: (Math.random() - 0.5) * 5
                 }
             );
         }
         game.addMorality(1);
     }
     
-    humanAttack(game) {
-        // Basic sword swing
+    humanAttack(game, position) {
+        // Sword swing particles
+        const forward = new THREE.Vector3(0, 0, -1);
+        forward.applyQuaternion(game.camera.quaternion);
+        
         for (let i = 0; i < 10; i++) {
-            const angle = this.facing > 0 ? -Math.PI/4 + Math.random() * Math.PI/2 : Math.PI - Math.PI/4 + Math.random() * Math.PI/2;
-            const speed = 150;
+            const spread = (Math.random() - 0.5) * 2;
             game.addParticle(
-                this.x + (this.facing > 0 ? this.width : 0),
-                this.y + this.height / 2,
-                '#e2e8f0',
+                position.x + forward.x,
+                position.y,
+                position.z + forward.z,
+                0xe2e8f0,
                 {
-                    x: Math.cos(angle) * speed,
-                    y: Math.sin(angle) * speed
+                    x: forward.x * 10 + spread,
+                    y: Math.random() * 5,
+                    z: forward.z * 10 + spread
                 }
             );
         }
     }
-    
-    crouch() {
-        this.height = 25;
-    }
-    
-    render(ctx) {
-        const formStats = this.getFormStats();
-        
-        ctx.save();
-        ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
-        ctx.scale(this.facing, 1);
-        
-        // Draw transformation glow
-        if (this.transformCooldown > 0) {
-            const glowIntensity = this.transformCooldown / 2000;
-            ctx.globalAlpha = 0.3 * glowIntensity;
-            ctx.fillStyle = '#8aaaff';
-            ctx.fillRect(-this.width, -this.height, this.width * 2, this.height * 2);
-            ctx.globalAlpha = 1;
-        }
-        
-        // Draw player based on current form
-        this.drawForm(ctx, this.currentForm);
-        
-        ctx.restore();
-    }
-    
-    drawForm(ctx, form) {
-        switch (form) {
-            case 'human':
-                this.drawHuman(ctx);
-                break;
-            case 'wolf':
-                this.drawWolf(ctx);
-                break;
-            case 'bat':
-                this.drawBat(ctx);
-                break;
-            case 'owl':
-                this.drawOwl(ctx);
-                break;
-            case 'cat':
-                this.drawCat(ctx);
-                break;
-        }
-    }
-    
-    drawHuman(ctx) {
-        // Body
-        ctx.fillStyle = '#4a5568';
-        ctx.fillRect(-this.width/2, -this.height/2, this.width, this.height);
-        
-        // Head
-        ctx.fillStyle = '#f7fafc';
-        ctx.beginPath();
-        ctx.arc(0, -this.height/2 - 10, 8, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Sword
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(this.width/2, 0);
-        ctx.lineTo(this.width/2 + 15, -20);
-        ctx.stroke();
-    }
-    
-    drawWolf(ctx) {
-        // Body
-        ctx.fillStyle = '#2d3748';
-        ctx.fillRect(-this.width/2, -this.height/2, this.width, this.height * 0.6);
-        
-        // Head
-        ctx.fillStyle = '#4a5568';
-        ctx.fillRect(-this.width/2 - 5, -this.height/2 - 8, this.width/2, this.height/3);
-        
-        // Eyes
-        ctx.fillStyle = '#ff6b6b';
-        ctx.beginPath();
-        ctx.arc(-this.width/2, -this.height/2 - 5, 2, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Tail
-        ctx.beginPath();
-        ctx.arc(this.width/2 + 5, 0, 5, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    
-    drawBat(ctx) {
-        // Body
-        ctx.fillStyle = '#1a1a1a';
-        ctx.fillRect(-this.width/3, -this.height/3, this.width/2, this.height/2);
-        
-        // Wings
-        ctx.fillStyle = '#2d3748';
-        const wingSpan = Math.sin(this.animationFrame) * 5 + 15;
-        ctx.beginPath();
-        ctx.moveTo(-wingSpan, 0);
-        ctx.lineTo(-wingSpan/2, -10);
-        ctx.lineTo(-5, 0);
-        ctx.lineTo(-wingSpan/2, 10);
-        ctx.closePath();
-        ctx.fill();
-        
-        ctx.beginPath();
-        ctx.moveTo(wingSpan, 0);
-        ctx.lineTo(wingSpan/2, -10);
-        ctx.lineTo(5, 0);
-        ctx.lineTo(wingSpan/2, 10);
-        ctx.closePath();
-        ctx.fill();
-        
-        // Eyes
-        ctx.fillStyle = '#4ecdc4';
-        ctx.beginPath();
-        ctx.arc(-2, -5, 1, 0, Math.PI * 2);
-        ctx.arc(2, -5, 1, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    
-    drawOwl(ctx) {
-        // Body
-        ctx.fillStyle = '#8b4513';
-        ctx.beginPath();
-        ctx.arc(0, 0, this.width/2, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Head
-        ctx.fillStyle = '#deb887';
-        ctx.beginPath();
-        ctx.arc(0, -this.height/3, this.width/3, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Eyes
-        ctx.fillStyle = '#ffd700';
-        ctx.beginPath();
-        ctx.arc(-5, -this.height/3, 4, 0, Math.PI * 2);
-        ctx.arc(5, -this.height/3, 4, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.fillStyle = '#000';
-        ctx.beginPath();
-        ctx.arc(-5, -this.height/3, 2, 0, Math.PI * 2);
-        ctx.arc(5, -this.height/3, 2, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Beak
-        ctx.fillStyle = '#ff8c00';
-        ctx.beginPath();
-        ctx.moveTo(0, -this.height/3 + 5);
-        ctx.lineTo(-3, -this.height/3 + 8);
-        ctx.lineTo(3, -this.height/3 + 8);
-        ctx.closePath();
-        ctx.fill();
-    }
-    
-    drawCat(ctx) {
-        // Body
-        ctx.fillStyle = '#9f7aea';
-        ctx.fillRect(-this.width/2, -this.height/2, this.width, this.height * 0.7);
-        
-        // Head
-        ctx.beginPath();
-        ctx.arc(0, -this.height/2 - 5, 8, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Ears
-        ctx.beginPath();
-        ctx.moveTo(-5, -this.height/2 - 10);
-        ctx.lineTo(-8, -this.height/2 - 15);
-        ctx.lineTo(-2, -this.height/2 - 12);
-        ctx.closePath();
-        ctx.fill();
-        
-        ctx.beginPath();
-        ctx.moveTo(5, -this.height/2 - 10);
-        ctx.lineTo(8, -this.height/2 - 15);
-        ctx.lineTo(2, -this.height/2 - 12);
-        ctx.closePath();
-        ctx.fill();
-        
-        // Eyes
-        ctx.fillStyle = '#68d391';
-        ctx.beginPath();
-        ctx.arc(-3, -this.height/2 - 5, 2, 0, Math.PI * 2);
-        ctx.arc(3, -this.height/2 - 5, 2, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Tail
-        ctx.strokeStyle = '#9f7aea';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(this.width/2 + 10, 0, 8, Math.PI, 0);
-        ctx.stroke();
-    }
 }
 
 class World {
-    constructor(game) {
-        this.game = game;
-        this.platforms = [
-            { x: 0, y: 750, width: 1200, height: 50 }, // Ground
-            { x: 200, y: 650, width: 150, height: 20 },
-            { x: 500, y: 550, width: 200, height: 20 },
-            { x: 800, y: 450, width: 150, height: 20 },
-            { x: 100, y: 400, width: 100, height: 20 },
-        ];
+    constructor(scene) {
+        this.scene = scene;
+        this.createTerrain();
+        this.createTrees();
+        this.createPlatforms();
     }
     
-    render(ctx) {
-        // Draw platforms
-        ctx.fillStyle = '#4a5568';
-        this.platforms.forEach(platform => {
-            ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
-            
-            // Add some texture
-            ctx.fillStyle = '#2d3748';
-            for (let i = 0; i < platform.width; i += 20) {
-                ctx.fillRect(platform.x + i, platform.y, 2, platform.height);
-            }
-            ctx.fillStyle = '#4a5568';
-        });
+    createTerrain() {
+        // Ground plane
+        const groundGeometry = new THREE.PlaneGeometry(200, 200);
+        const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x2d3748 });
+        const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        this.scene.add(ground);
         
-        // Draw some decorative elements
-        this.drawTrees(ctx);
+        // Add some hills
+        for (let i = 0; i < 5; i++) {
+            const hillGeometry = new THREE.SphereGeometry(10, 16, 16);
+            const hillMaterial = new THREE.MeshLambertMaterial({ color: 0x4a5568 });
+            const hill = new THREE.Mesh(hillGeometry, hillMaterial);
+            hill.position.set(
+                (Math.random() - 0.5) * 150,
+                -5,
+                (Math.random() - 0.5) * 150
+            );
+            hill.scale.y = 0.5;
+            hill.receiveShadow = true;
+            this.scene.add(hill);
+        }
     }
     
-    drawTrees(ctx) {
-        const trees = [
-            { x: 50, y: 700 },
-            { x: 300, y: 700 },
-            { x: 600, y: 700 },
-            { x: 900, y: 700 },
-            { x: 1100, y: 700 }
-        ];
-        
-        trees.forEach(tree => {
+    createTrees() {
+        for (let i = 0; i < 20; i++) {
             // Trunk
-            ctx.fillStyle = '#8b4513';
-            ctx.fillRect(tree.x, tree.y, 10, 50);
+            const trunkGeometry = new THREE.CylinderGeometry(0.3, 0.5, 8);
+            const trunkMaterial = new THREE.MeshLambertMaterial({ color: 0x8b4513 });
+            const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
             
             // Leaves
-            ctx.fillStyle = '#2d5016';
-            ctx.beginPath();
-            ctx.arc(tree.x + 5, tree.y - 10, 20, 0, Math.PI * 2);
-            ctx.fill();
+            const leavesGeometry = new THREE.SphereGeometry(3, 8, 8);
+            const leavesMaterial = new THREE.MeshLambertMaterial({ color: 0x2d5016 });
+            const leaves = new THREE.Mesh(leavesGeometry, leavesMaterial);
+            leaves.position.y = 5;
             
-            // Add some darker spots on leaves for night effect
-            ctx.fillStyle = '#1a3009';
-            ctx.beginPath();
-            ctx.arc(tree.x + 8, tree.y - 5, 5, 0, Math.PI * 2);
-            ctx.arc(tree.x, tree.y - 12, 7, 0, Math.PI * 2);
-            ctx.fill();
+            // Group tree parts
+            const tree = new THREE.Group();
+            tree.add(trunk);
+            tree.add(leaves);
+            
+            tree.position.set(
+                (Math.random() - 0.5) * 180,
+                4,
+                (Math.random() - 0.5) * 180
+            );
+            
+            trunk.castShadow = true;
+            leaves.castShadow = true;
+            trunk.receiveShadow = true;
+            leaves.receiveShadow = true;
+            
+            this.scene.add(tree);
+        }
+    }
+    
+    createPlatforms() {
+        const platforms = [
+            { x: 10, y: 3, z: 0, w: 8, h: 1, d: 8 },
+            { x: 25, y: 6, z: 15, w: 6, h: 1, d: 6 },
+            { x: -15, y: 4, z: -20, w: 10, h: 1, d: 10 },
+            { x: 0, y: 8, z: 30, w: 12, h: 1, d: 12 },
+        ];
+        
+        platforms.forEach(platform => {
+            const geometry = new THREE.BoxGeometry(platform.w, platform.h, platform.d);
+            const material = new THREE.MeshLambertMaterial({ color: 0x4a5568 });
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.set(platform.x, platform.y, platform.z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            this.scene.add(mesh);
         });
     }
 }
 
 class Particle {
-    constructor(x, y, color, velocity) {
-        this.x = x;
-        this.y = y;
-        this.color = color;
-        this.vx = velocity.x;
-        this.vy = velocity.y;
+    constructor(scene, x, y, z, color, velocity) {
+        this.scene = scene;
+        this.velocity = velocity;
         this.life = 1;
         this.decay = 0.01 + Math.random() * 0.02;
-        this.size = 2 + Math.random() * 3;
         this.isDead = false;
+        
+        // Create particle mesh
+        const geometry = new THREE.SphereGeometry(0.1, 8, 8);
+        const material = new THREE.MeshBasicMaterial({ 
+            color: color,
+            transparent: true,
+            opacity: 1
+        });
+        this.mesh = new THREE.Mesh(geometry, material);
+        this.mesh.position.set(x, y, z);
+        scene.add(this.mesh);
     }
     
     update(deltaTime) {
         const dt = deltaTime / 1000;
         
-        this.x += this.vx * dt;
-        this.y += this.vy * dt;
+        // Update position
+        this.mesh.position.x += this.velocity.x * dt;
+        this.mesh.position.y += this.velocity.y * dt;
+        this.mesh.position.z += this.velocity.z * dt;
         
         // Apply drag
-        this.vx *= 0.98;
-        this.vy *= 0.98;
+        this.velocity.x *= 0.98;
+        this.velocity.y *= 0.98;
+        this.velocity.z *= 0.98;
         
         // Fade out
         this.life -= this.decay;
+        this.mesh.material.opacity = this.life;
+        
         if (this.life <= 0) {
+            this.scene.remove(this.mesh);
             this.isDead = true;
         }
-    }
-    
-    render(ctx) {
-        ctx.save();
-        ctx.globalAlpha = this.life;
-        ctx.fillStyle = this.color;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
     }
 }
 
 // Initialize the game
 window.gameInstance = new Game();
-

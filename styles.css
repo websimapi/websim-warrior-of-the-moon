@@ -19,13 +19,7 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-}
-
-#gameCanvas {
-    border: 2px solid #4a5568;
-    border-radius: 8px;
-    background: #000;
-    box-shadow: 0 0 20px rgba(138, 170, 255, 0.3);
+    overflow: hidden;
 }
 
 #ui {
@@ -211,6 +205,32 @@ body {
     box-shadow: 0 0 20px rgba(138, 170, 255, 0.3);
 }
 
+/* Add crosshair for 3D aiming */
+#crosshair {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 20px;
+    height: 20px;
+    border: 2px solid rgba(138, 170, 255, 0.8);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 50;
+}
+
+#crosshair::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 4px;
+    height: 4px;
+    background: rgba(138, 170, 255, 0.8);
+    border-radius: 50%;
+}
+
 @media (max-width: 768px) {
     #gameCanvas {
         width: 100vw;
@@ -227,4 +247,3 @@ body {
         min-width: 180px;
     }
 }
-
